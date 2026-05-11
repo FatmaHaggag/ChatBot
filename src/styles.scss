@@ -1,0 +1,36 @@
+:root {
+  --bg: #070a12;
+  --text: #f4f6ff;
+  --muted: #9aa3c0;
+  --stroke: rgba(255, 255, 255, 0.08);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: 'Instrument Sans', system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+code,
+textarea,
+input {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.88rem;
+}
+
+button {
+  font-family: inherit;
+}

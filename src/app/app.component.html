@@ -1,0 +1,191 @@
+<div class="shell" [class.sidebar-collapsed]="!sidebarOpen()">
+  <aside class="sidebar" [@panelIn]>
+    <div class="brand">
+      <div class="logo" aria-hidden="true"></div>
+      <div class="brand-text">
+        <div class="brand-name">AI Orbit</div>
+        <div class="brand-tag">Hugging Face · Chat + Vision</div>
+      </div>
+      <button type="button" class="icon-btn desktop-only" (click)="toggleSidebar()" title="Collapse sidebar">
+        <span class="chev"></span>
+      </button>
+    </div>
+
+    <div class="mode-row">
+      <button type="button" class="mode" [class.active]="mode() === 'chat'" (click)="setMode('chat')">Chat</button>
+      <button type="button" class="mode" [class.active]="mode() === 'image'" (click)="setMode('image')">Image</button>
+    </div>
+
+    <button type="button" class="primary new-chat" (click)="newSession()">
+      <span class="plus"></span>
+      New session
+    </button>
+
+    <div class="session-list">
+      @for (s of list(); track s.id) {
+        <button
+          type="button"
+          class="session"
+          [class.active]="active()?.id === s.id"
+          (click)="pickSession(s.id)"
+        >
+          <span class="session-icon" [class.image]="s.mode === 'image'"></span>
+          <span class="session-body">
+            <span class="session-title">{{ s.title }}</span>
+            <span class="session-meta">{{ s.mode === 'chat' ? 'Conversation' : 'Image lab' }}</span>
+          </span>
+          <button type="button" class="ghost danger" (click)="removeSession(s.id, $event)" title="Delete session">×</button>
+        </button>
+      }
+    </div>
+
+    <div class="sidebar-footer">
+      <button type="button" class="secondary full" (click)="openSettings()">API &amp; models</button>
+      @if (!settings.hasToken()) {
+        <p class="hint">Add a Hugging Face token to enable requests.</p>
+      }
+    </div>
+  </aside>
+
+  <div class="sidebar-backdrop" (click)="toggleSidebar()"></div>
+
+  <main class="main">
+    <header class="topbar">
+      <button type="button" class="icon-btn mobile-only" (click)="toggleSidebar()" title="Menu">
+        <span class="hamburger"></span>
+      </button>
+      <div class="topbar-title">
+        <span class="pill">{{ mode() === 'chat' ? 'Chat mode' : 'Image mode' }}</span>
+        <h1>{{ active()?.title ?? 'Session' }}</h1>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="secondary" (click)="openSettings()">Settings</button>
+      </div>
+    </header>
+
+    @if (mode() === 'chat') {
+      <section class="workspace chat" @panelIn>
+        <div class="messages">
+          @if ((active()?.messages?.length ?? 0) === 0) {
+            <div class="empty">
+              <h2>Signal locked. Channel open.</h2>
+              <p>Ask anything — answers stream in from a small instruct model on Hugging Face.</p>
+            </div>
+          }
+          @for (m of active()?.messages ?? []; track m.id) {
+            <article class="bubble" [class.user]="m.role === 'user'" [class.assistant]="m.role === 'assistant'">
+              <div class="role">{{ m.role === 'user' ? 'You' : 'Orbit' }}</div>
+              @if (m.pending) {
+                <div class="typing" aria-live="polite">
+                  <span></span><span></span><span></span>
+                </div>
+              } @else if (m.error) {
+                <p class="error">{{ m.error }}</p>
+              } @else {
+                <div class="content">{{ m.content }}</div>
+              }
+            </article>
+          }
+        </div>
+
+        <form
+          class="composer"
+          (submit)="$event.preventDefault(); sendChat(chatInput.value); chatInput.value = ''"
+        >
+          <textarea
+            #chatInput
+            rows="1"
+            name="chat"
+            placeholder="Message AI Orbit…"
+            [disabled]="!settings.hasToken()"
+          ></textarea>
+          <button type="submit" class="send" [disabled]="!settings.hasToken()">Send</button>
+        </form>
+      </section>
+    } @else {
+      <section class="workspace image" @panelIn>
+        <div class="image-hero">
+          <h2>Diffusion canvas</h2>
+          <p>Describe a scene. Results are stored in this session and kept in your browser.</p>
+        </div>
+
+        <form class="image-form" (submit)="$event.preventDefault(); generateImage()">
+          <textarea
+            rows="3"
+            name="imgPrompt"
+            [ngModel]="imagePrompt()"
+            (ngModelChange)="imagePrompt.set($event)"
+            placeholder="e.g. Neon skyline at dusk, cinematic lighting, ultra sharp…"
+            [disabled]="!settings.hasToken() || imageBusy()"
+          ></textarea>
+          <button type="submit" class="primary" [disabled]="!settings.hasToken() || imageBusy()">
+            {{ imageBusy() ? 'Generating…' : 'Generate' }}
+          </button>
+        </form>
+
+        <div class="gallery">
+          @for (img of active()?.images ?? []; track img.id) {
+            <figure class="card">
+              <img [src]="img.dataUrl" [alt]="img.prompt" loading="lazy" />
+              <figcaption>{{ img.prompt }}</figcaption>
+            </figure>
+          } @empty {
+            <div class="empty subtle">No renders yet for this session.</div>
+          }
+        </div>
+      </section>
+    }
+  </main>
+</div>
+
+@if (settingsOpen()) {
+  <div class="modal-backdrop" (click)="closeSettings()"></div>
+  <dialog class="modal" open>
+    <header>
+      <h2>Connection</h2>
+      <button type="button" class="ghost" (click)="closeSettings()">Close</button>
+    </header>
+    <label class="field">
+      <span>Hugging Face access token</span>
+      <input
+        name="hfToken"
+        type="password"
+        [ngModel]="tokenDraft()"
+        (ngModelChange)="tokenDraft.set($event)"
+        autocomplete="off"
+      />
+    </label>
+    <label class="field">
+      <span>Chat model id</span>
+      <input name="chatModel" type="text" [ngModel]="chatModelDraft()" (ngModelChange)="chatModelDraft.set($event)" />
+      <span class="field-hint"
+        >Use a model listed for chat on the
+        <a href="https://huggingface.co/models?inference_provider=all&amp;sort=trending&amp;other=conversational" target="_blank" rel="noopener">Hub</a
+        >. Append
+        <code>:fastest</code>, <code>:cheapest</code>, or <code>:hf-inference</code> to control routing. Enable providers under
+        <a href="https://huggingface.co/settings/inference-providers" target="_blank" rel="noopener">Inference Providers</a
+        >.</span
+      >
+    </label>
+    <label class="field">
+      <span>Image model id</span>
+      <input name="imageModel" type="text" [ngModel]="imageModelDraft()" (ngModelChange)="imageModelDraft.set($event)" />
+      <span class="field-hint"
+        >Uses the legacy inference image API. <code>ng serve</code> proxies <code>/api/hf-legacy</code> (see
+        <code>proxy.conf.js</code>) to avoid CORS. Pick a model with Hub inference enabled (many SD checkpoints do not).
+        Production needs the same path proxied on your host (see <code>environment.prod.ts</code>).</span
+      >
+    </label>
+    <p class="fineprint">
+      Token stays in your browser. For chat, enable
+      <a href="https://huggingface.co/settings/inference-providers" target="_blank" rel="noopener">Inference Providers</a
+      >
+      as needed. Chat calls <code>router.huggingface.co</code>; images call the legacy host through the dev proxy when
+      available.
+    </p>
+    <footer>
+      <button type="button" class="secondary" (click)="closeSettings()">Cancel</button>
+      <button type="button" class="primary" (click)="saveSettings()">Save</button>
+    </footer>
+  </dialog>
+}
